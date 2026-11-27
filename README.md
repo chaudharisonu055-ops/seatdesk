@@ -75,8 +75,52 @@ the key's hash points straight to its slot instead of scanning the entries.
 ## Verification log
 
 ### SQL reports R1 to R5
-<<paste the output of each query from sql/reports.sql>>
+```
+-- query 1: 10 rows
+origin | destination | bookings | seats | amount_inr
+Bengaluru | Chennai | 6 | 24 | 16440
+Chennai | Bengaluru | 9 | 21 | 12230
+Bengaluru | Hyderabad | 11 | 27 | 33070
+Hyderabad | Bengaluru | 7 | 21 | 27900
+Pune | Mumbai | 8 | 21 | 6620
+Mumbai | Pune | 10 | 29 | 9730
+Mumbai | Goa | 7 | 17 | 15450
+Goa | Mumbai | 16 | 38 | 37440
+Pune | Goa | 8 | 24 | 22100
+Hyderabad | Pune | 10 | 18 | 14220
 
+-- query 2: 2 rows
+bus_type | total_amount_inr
+AC Seater | 67750
+AC Sleeper | 70000
+
+-- query 3: 4 rows
+id | origin | destination | bookings
+13 | Bengaluru | Hyderabad | 0
+17 | Hyderabad | Bengaluru | 0
+20 | Hyderabad | Bengaluru | 0
+50 | Hyderabad | Pune | 0
+
+-- query 4: 12 rows
+id | created_at
+8 | 2026-12-01 08:40:00
+11 | 2026-12-01 08:02:00
+14 | 2026-12-01 08:34:00
+25 | 2026-12-01 08:02:00
+28 | 2026-12-01 08:07:00
+58 | 2026-12-01 08:41:00
+63 | 2026-12-01 08:44:00
+78 | 2026-12-01 08:29:00
+104 | 2026-12-01 08:36:00
+105 | 2026-12-01 08:09:00
+106 | 2026-12-01 08:20:00
+107 | 2026-12-01 08:21:00
+
+-- query 5: 2 rows
+entry_type | entries | total_amount_inr
+charge | 90 | 195670
+refund | 12 | 12965
+```
 R3 interpretation: an INNER JOIN between trips and bookings returns 46 rows, the trips
 with at least one booking. COUNT(*) would report 1 for each of the four empty trips,
 because the LEFT JOIN produces one row full of NULLs for them and COUNT(*) counts that row.
