@@ -1,161 +1,139 @@
-const TOKEN_KEY = "seatdesk_token";
-
 const loginForm = document.getElementById("login-form");
 const emailInput = document.getElementById("email");
 const passwordInput = document.getElementById("password");
-
 const searchForm = document.getElementById("search-form");
 const originInput = document.getElementById("origin");
 const destinationInput = document.getElementById("destination");
 const maxFareInput = document.getElementById("max-fare");
+const message = document.getElementById("message");
+const tripList = document.getElementById("trip-list");
 
-const messageEl = document.getElementById("message");
-const tripListEl = document.getElementById("trip-list");
-
-function setMessage(text) {
-  messageEl.textContent = text;
-}
-
-function isPositiveWholeNumber(val) {
-  return /^[1-9]\d*$/.test(val);
-}
-
-function getSearchParams() {
-  return {
-    origin: originInput.value.trim(),
-    destination: destinationInput.value.trim(),
-    maxFare: maxFareInput.value.trim(),
-  };
+function buildQuery() {
+  const parts = [];
+  const fields = [
+    ["origin", originInput.value.trim()],
+    ["destination", destinationInput.value.trim()],
+    ["max_fare", maxFareInput.value.trim()]
+  ];
+  fields.forEach(function (f) {
+    if (f[1] !== "") {
+      parts.push(f[0] + "=" + encodeURIComponent(f[1]));
+    }
+  });
+  return parts.length ? "?" + parts.join("&") : "";
 }
 
 function renderTrips(items) {
-  tripListEl.textContent = "";
-
-  if (!items || items.length === 0) {
-    const emptyP = document.createElement("p");
-    emptyP.className = "empty";
-    emptyP.textContent = "No trips found";
-    tripListEl.appendChild(emptyP);
+  tripList.textContent = "";
+  if (items.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "No trips found";
+    tripList.appendChild(empty);
     return;
   }
-
-  items.forEach((trip) => {
-    const article = document.createElement("article");
-    article.className = "trip-card";
+  items.forEach(function (trip) {
+    const card = document.createElement("article");
+    card.className = "trip-card";
 
     const title = document.createElement("h3");
-    title.textContent = `${trip.origin} to ${trip.destination}`;
+    title.textContent = trip.origin + " to " + trip.destination;
+    card.appendChild(title);
 
-    const opBus = document.createElement("p");
-    opBus.textContent = `${trip.operator} · ${trip.bus_type}`;
+    const lines = [
+      trip.operator + " - " + trip.bus_type,
+      trip.departure_at,
+      "INR " + trip.fare_inr,
+      trip.seats_left + " seats left"
+    ];
+    lines.forEach(function (text) {
+      const p = document.createElement("p");
+      p.textContent = text;
+      card.appendChild(p);
+    });
 
-    const dep = document.createElement("p");
-    dep.textContent = trip.departure_at;
+    const btn = document.createElement("button");
+    btn.className = "book-btn";
+    btn.setAttribute("data-trip-id", trip.id);
+    btn.textContent = "Book";
+    card.appendChild(btn);
 
-    const fare = document.createElement("p");
-    fare.textContent = `INR ${trip.fare_inr}`;
-
-    const seats = document.createElement("p");
-    seats.textContent = `${trip.seats_left} seats left`;
-
-    const bookBtn = document.createElement("button");
-    bookBtn.type = "button";
-    bookBtn.className = "book-btn";
-    bookBtn.setAttribute("data-trip-id", String(trip.id));
-    bookBtn.textContent = "Book";
-
-    article.appendChild(title);
-    article.appendChild(opBus);
-    article.appendChild(dep);
-    article.appendChild(fare);
-    article.appendChild(seats);
-    article.appendChild(bookBtn);
-
-    tripListEl.appendChild(article);
+    tripList.appendChild(card);
   });
 }
 
-function loadTrips(updateMessageOnSuccess) {
-  const params = getSearchParams();
-  if (params.maxFare !== "" && !isPositiveWholeNumber(params.maxFare)) {
-    if (updateMessageOnSuccess) {
-      setMessage("Max fare must be a positive whole number");
-    }
-    return;
+// showCount=false -> booking ke baad reload, message overwrite nahi hoga
+function loadTrips(showCount) {
+  const maxFare = maxFareInput.value.trim();
+  if (maxFare !== "" && !/^[1-9][0-9]*$/.test(maxFare)) {
+    message.textContent = "Max fare must be a positive whole number";
+    return Promise.resolve();
   }
-
-  fetchTrips(params)
-    .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-    .then(({ ok, data }) => {
-      if (!ok) {
-        if (updateMessageOnSuccess) {
-          setMessage(typeof data.detail === "string" ? data.detail : "Could not load trips");
-        }
-        return;
-      }
-      renderTrips(data.items || []);
-      if (updateMessageOnSuccess) {
-        setMessage(`${data.total} trips found`);
+  return getTrips(buildQuery())
+    .then(function (data) {
+      renderTrips(data.items);
+      if (showCount) {
+        message.textContent = data.total + " trips found";
       }
     })
-    .catch(() => {
-      if (updateMessageOnSuccess) {
-        setMessage("Could not reach SeatDesk");
-      }
+    .catch(function () {
+      message.textContent = "Could not reach SeatDesk";
     });
 }
 
-searchForm.addEventListener("submit", (event) => {
+searchForm.addEventListener("submit", function (event) {
   event.preventDefault();
   loadTrips(true);
 });
 
-loginForm.addEventListener("submit", (event) => {
+loginForm.addEventListener("submit", function (event) {
   event.preventDefault();
   const email = emailInput.value.trim();
-  const password = passwordInput.value;
-
-  loginUser(email, password)
-    .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-    .then(({ ok, data }) => {
-      if (ok && data.access_token) {
-        localStorage.setItem(TOKEN_KEY, data.access_token);
-        setMessage(`Logged in as ${email}`);
+  postLogin(email, passwordInput.value)
+    .then(function (result) {
+      if (result.status === 200) {
+        localStorage.setItem("seatdesk_token", result.data.access_token);
+        message.textContent = "Logged in as ";
+        const small = document.createElement("small");
+        small.textContent = email;
+        message.appendChild(small);
+      } else if (typeof result.data.detail === "string") {
+        message.textContent = result.data.detail;
       } else {
-        setMessage(typeof data.detail === "string" ? data.detail : "Login failed");
+        message.textContent = "Login failed";
       }
     })
-    .catch(() => {
-      setMessage("Could not reach SeatDesk");
+    .catch(function () {
+      message.textContent = "Could not reach SeatDesk";
     });
 });
 
-tripListEl.addEventListener("click", (event) => {
-  const btn = event.target.closest(".book-btn");
-  if (!btn || !tripListEl.contains(btn)) {
+// ek hi listener poori list par (event delegation)
+tripList.addEventListener("click", function (event) {
+  if (!event.target.classList.contains("book-btn")) {
     return;
   }
-
-  const token = localStorage.getItem(TOKEN_KEY);
+  const tripId = Number(event.target.getAttribute("data-trip-id"));
+  const token = localStorage.getItem("seatdesk_token");
   if (!token) {
-    setMessage("Please log in first");
+    message.textContent = "Please log in first";
     return;
   }
-
-  const tripId = Number(btn.getAttribute("data-trip-id"));
-  createBooking(tripId, 1, token)
-    .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-    .then(({ ok, data }) => {
-      if (ok) {
-        const bookingMsg = `Seat held: booking #${data.id}, INR ${data.amount_inr}`;
-        loadTrips(false);
-        setMessage(bookingMsg);
-      } else {
-        setMessage(typeof data.detail === "string" ? data.detail : "Booking failed");
+  postBooking(token, tripId)
+    .then(function (result) {
+      if (result.status === 201) {
+        const text = "Seat held: booking #" + result.data.id +
+                     ", INR " + result.data.amount_inr;
+        return loadTrips(false).then(function () {
+          message.textContent = text;
+        });
+      }
+      if (typeof result.data.detail === "string") {
+        message.textContent = result.data.detail;
       }
     })
-    .catch(() => {
-      setMessage("Could not reach SeatDesk");
+    .catch(function () {
+      message.textContent = "Could not reach SeatDesk";
     });
 });
 
