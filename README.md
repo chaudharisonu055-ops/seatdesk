@@ -262,8 +262,64 @@ OPTIONS /bookings Origin http://localhost:5500 -> 200, access-control-allow-orig
 OPTIONS /bookings Origin http://evil.test -> 400, access-control-allow-origin: None
 ```
 ### Part C checkpoints
-<<paste the algorithm results, timetable lists, the 7 /ai/search cases,
-the advisories search results and the cosine_similarity values>>
+```
+== C1 algorithms ==
+merge_sorted numbers: [360, 375, 540, 540, 900, 1320]
+merge_sorted empty first list: [5]
+merge_sorted tuples: [(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]
+second_highest_fare([920, 700, 920, 690, 700]): 700
+second_highest_fare([500, 500]): None
+second_highest_fare([]): None
+duplicate_bookings(sample): [(1, 2)]
+duplicate_bookings(seed bookings): [(6, 15), (15, 48), (18, 47), (20, 43)]
+second_highest_fare(seed fares): 1500 (largest fare 1530)
+budget 1000 nested: ([(0, 25), (2, 24), (23, 42), (27, 42)], 1225)
+budget 1000 hashed: ([(0, 25), (2, 24), (23, 42), (27, 42)], 50)
+budget 1500 nested: ([(0, 34), (2, 33), (17, 29), (20, 30), (20, 43), (25, 40), (35, 45), (35, 47), (42, 44), (45, 46), (46, 47)], 1225)
+budget 1500 hashed: ([(0, 34), (2, 33), (17, 29), (20, 30), (20, 43), (25, 40), (35, 45), (35, 47), (42, 44), (45, 46), (46, 47)], 50)
 
+== C2 timetable ==
+GET /routes/1/timetable?operator_a=Coastline+Express&operator_b=Highway+Kings -> 200
+    [{"trip_id": 2, "operator": "Highway Kings", "departure_at": "2026-12-01 18:00:00"}, {"trip_id": 3, "operator": "Coastline Express", "departure_at": "2026-12-02 06:15:00"}, {"trip_id": 4, "operator": "Highway Kings", "departure_at": "2026-12-02 21:45:00"}, {"trip_id": 5, "operator": "Coastline Express", "departure_at": "2026-12-03 10:00:00"}]
+GET /routes/1/timetable?operator_a=Highway+Kings&operator_b=Coastline+Express -> 200
+    [{"trip_id": 2, "operator": "Highway Kings", "departure_at": "2026-12-01 18:00:00"}, {"trip_id": 3, "operator": "Coastline Express", "departure_at": "2026-12-02 06:15:00"}, {"trip_id": 4, "operator": "Highway Kings", "departure_at": "2026-12-02 21:45:00"}, {"trip_id": 5, "operator": "Coastline Express", "departure_at": "2026-12-03 10:00:00"}]
+GET /routes/1/timetable?operator_a=Highway+Kings&operator_b=Nobody -> 200
+    [{"trip_id": 2, "operator": "Highway Kings", "departure_at": "2026-12-01 18:00:00"}, {"trip_id": 4, "operator": "Highway Kings", "departure_at": "2026-12-02 21:45:00"}]
+GET /routes/999/timetable?operator_a=Highway+Kings&operator_b=Coastline+Express -> 404
+    {"detail": "Route not found"}
+
+== C3 /ai/search ==
+'Pune to Goa under 800' -> 200 parsed={"origin": "Pune", "destination": "Goa", "max_fare_inr": 800, "bus_type": null} total=2 ids=[42, 43]
+'I need an AC sleeper from Mumbai to Goa below INR 1,200' -> 200 parsed={"origin": "Mumbai", "destination": "Goa", "max_fare_inr": 1200, "bus_type": "AC Sleeper"} total=0 ids=[]
+'non ac bus Hyderabad to Pune' -> 200 parsed={"origin": "Hyderabad", "destination": "Pune", "max_fare_inr": null, "bus_type": "Non-AC Seater"} total=2 ids=[47, 48]
+'anything leaving Chennai' -> 200 parsed={"origin": "Chennai", "destination": null, "max_fare_inr": null, "bus_type": null} total=4 ids=[7, 8, 9, 10]
+'cheap bus to Bengaluru within 600 rupees' -> 200 parsed={"origin": null, "destination": "Bengaluru", "max_fare_inr": 600, "bus_type": null} total=3 ids=[8, 9, 10]
+'hello there' -> 502 {"detail": "Could not parse trip request: Model returned an empty response"}
+'Delhi to Jaipur under 500' -> 502 {"detail": "Could not parse trip request: Model returned an empty response"}
+
+== C4 cosine_similarity and /advisories/search ==
+cosine_similarity([1, 0], [1, 0]) = 1.0
+cosine_similarity([1, 0], [0, 1]) = 0.0
+cosine_similarity([0, 0], [1, 1]) = 0.0
+cosine_similarity([1, 2, 3], [2, 4, 6]) = 1.0
+cosine_similarity([1, 1, 0], [1, 0, 1]) = 0.4999999999999999
+q='refund for cancelling a ticket' -> 200
+    1 Cancellation and refund policy 0.4042
+    3 Boarding time 0.3397
+    8 Delayed departure 0.2981
+q='luggage kg allowance' -> 200
+    2 Luggage allowance 0.6236
+    6 Rest stops 0.2722
+    3 Boarding time 0.2265
+q='pay seat hold within minutes' -> 200
+    5 Seat hold timer 0.6025
+    7 Child fares 0.2683
+    3 Boarding time 0.2631
+q='child ticket' -> 200
+    7 Child fares 0.4243
+    3 Boarding time 0.2774
+    8 Delayed departure 0.1826
+GET /advisories/search?q=ab -> 422
+```
 ### Frontend F1 to F10
 <<paste what you observed at each step>>
