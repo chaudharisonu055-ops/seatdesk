@@ -322,4 +322,15 @@ q='child ticket' -> 200
 GET /advisories/search?q=ab -> 422
 ```
 ### Frontend F1 to F10
-<<paste what you observed at each step>>
+```
+F1: opened the page, 10 cards, message "40 trips found"
+F2: origin Pune, destination Goa, search: 4 cards, message "4 trips found", first card title "Pune to Goa"
+F3: max fare abc, then 0: message "Max fare must be a positive whole number" both times, no request sent
+F4: origin and destination cleared, max fare 600: message "12 trips found", 10 cards
+F5: origin Delhi, others empty: no cards, one element with class empty reading "No trips found"
+F6: searched Pune to Goa, clicked Book while signed out: message "Please log in first", no request sent
+F7: signed in as diya@mail.test with a wrong password: message "Wrong email or password", nothing stored under seatdesk_token
+F8: signed in as diya@mail.test with SeatDesk@2026: message "Logged in as diya@mail.test", token stored under seatdesk_token
+F9: clicked Book on the first Pune to Goa card (trip 42): after the reload the message still reads "Seat held: booking #111, INR 620" (not "4 trips found")
+F10: the same card now shows 40 seats left (it was 41)
+```
