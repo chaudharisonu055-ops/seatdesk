@@ -126,7 +126,135 @@ with at least one booking. COUNT(*) would report 1 for each of the four empty tr
 because the LEFT JOIN produces one row full of NULLs for them and COUNT(*) counts that row.
 
 ### Reference walkthrough W01 to W28
-<<paste status and key values for each step>>
+```
+W01 GET /health -> 200  OK
+    {"status": "ok"}
+W02 POST /auth/login body={"email": "aarav@mail.test", "password": "wrong"} -> 401  OK
+    {"detail": "Wrong email or password"}
+W03 GET /auth/me as aarav -> 200  OK
+    {"id": 5, "email": "aarav@mail.test", "full_name": "Aarav Rao", "role": "passenger"}
+    password_hash in body: False
+W04 GET /auth/me -> 401  OK
+    {"detail": "Not authenticated"}
+W05 POST /auth/register body={"email": "new.user@mail.test", "password": "Passw0rd!", "full_name": "New User"} -> 201  OK
+    {"access_token": "<token>", "token_type": "bearer"}
+W06 POST /auth/register body={"email": "new.user@mail.test", "password": "Passw0rd!", "full_name": "New User"} -> 400  OK
+    {"detail": "Email already registered"}
+W07 POST /auth/register body={"email": "new.user@mail.test", "password": "short", "full_name": "New User"} -> 422  OK
+    {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "String should have at least 8 characters", "input": "short", "ctx": {"min_length": 8}}]}
+W08 GET /trips -> 200  OK
+    total=40 page=1 limit=10 ids=[2, 3, 4, 5, 7, 8, 9, 10, 12, 13]
+    X-Process-Time header: 0.017650
+    first item: {"id": 2, "origin": "Bengaluru", "destination": "Chennai", "operator": "Highway Kings", "departure_at": "2026-12-01 18:00:00", "bus_type": "AC Sleeper", "fare_inr": 920, "seats_left": 26}
+W09 GET /trips?origin=Pune&destination=Goa -> 200  OK
+    total=4 page=1 limit=10 ids=[42, 43, 44, 45]
+W10 GET /trips?max_fare=600 -> 200  OK
+    total=12 page=1 limit=10 ids=[5, 8, 9, 10, 22, 23, 24, 25, 27, 28]
+W11 GET /trips?origin=pune&destination=goa&max_fare=800 -> 200  OK
+    total=2 page=1 limit=10 ids=[42, 43]
+W12 GET /trips?page=2&limit=15 -> 200  OK
+    total=40 page=2 limit=15 ids=[20, 22, 23, 24, 25, 27, 28, 29, 30, 32, 33, 34, 35, 37, 38]
+W13 GET /trips?max_fare=0 -> 422  OK
+    {"detail": [{"type": "greater_than", "loc": ["query", "max_fare"], "msg": "Input should be greater than 0", "input": "0", "ctx": {"gt": 0}}]}
+W13 GET /trips?limit=51 -> 422  OK
+    {"detail": [{"type": "less_than_equal", "loc": ["query", "limit"], "msg": "Input should be less than or equal to 50", "input": "51", "ctx": {"le": 50}}]}
+W14 GET /trips/22 -> 200  OK
+    {"id": 22, "origin": "Pune", "destination": "Mumbai", "operator": "Highway Kings", "departure_at": "2026-12-01 18:00:00", "bus_type": "AC Seater", "fare_inr": 280, "seats_left": 35}
+W14 GET /trips/999 -> 404  OK
+    {"detail": "Trip not found"}
+W15 GET /operator/summary as aarav -> 403  OK
+    {"detail": "Insufficient permissions"}
+W16 GET /operator/summary as ops.manager -> 200  OK
+    {"revenue_inr": 182705, "bookings_by_status": {"confirmed": 62, "cancelled": 18, "held": 14, "completed": 16}, "busiest_route": "Goa to Mumbai", "busiest_route_seats": 38}
+W17 POST /operator/release-stale-holds as ops.manager -> 200  OK
+    {"released": 12, "booking_ids": [8, 11, 14, 25, 28, 58, 63, 78, 104, 105, 106, 107]}
+W17 POST /operator/release-stale-holds as ops.manager -> 200  OK
+    {"released": 0, "booking_ids": []}
+W18 GET /operator/summary as ops.manager -> 200  OK
+    {"revenue_inr": 182705, "bookings_by_status": {"confirmed": 62, "cancelled": 30, "held": 2, "completed": 16}, "busiest_route": "Goa to Mumbai", "busiest_route_seats": 34}
+W19 POST /bookings as aarav body={"trip_id": 22, "seats": 3} -> 201  OK
+    {"id": 111, "trip_id": 22, "passenger_id": 5, "seats": 3, "amount_inr": 840, "status": "held", "created_at": "2026-12-01 09:00:00"}
+    notifications.log last line: booking 111: held 3 seat(s) for trip 22 (INR 840)
+W19 GET /trips/22 -> 200  OK
+    {"id": 22, "origin": "Pune", "destination": "Mumbai", "operator": "Highway Kings", "departure_at": "2026-12-01 18:00:00", "bus_type": "AC Seater", "fare_inr": 280, "seats_left": 32}
+W20 POST /bookings as aarav body={"trip_id": 22, "seats": 0} -> 422  OK
+    {"detail": [{"type": "greater_than_equal", "loc": ["body", "seats"], "msg": "Input should be greater than or equal to 1", "input": 0, "ctx": {"ge": 1}}]}
+W20 POST /bookings as aarav body={"trip_id": 22, "seats": 7} -> 422  OK
+    {"detail": [{"type": "less_than_equal", "loc": ["body", "seats"], "msg": "Input should be less than or equal to 6", "input": 7, "ctx": {"le": 6}}]}
+W20 POST /bookings as aarav body={"trip_id": 999, "seats": 1} -> 404  OK
+    {"detail": "Trip not found"}
+W20 POST /bookings as aarav body={"trip_id": 1, "seats": 1} -> 400  OK
+    {"detail": "Trip has already departed"}
+W20 POST /bookings as ops.manager body={"trip_id": 22, "seats": 1} -> 403  OK
+    {"detail": "Insufficient permissions"}
+W20 POST /bookings body={"trip_id": 22, "seats": 1} -> 401  OK
+    {"detail": "Not authenticated"}
+W21 POST /bookings as aarav body={"trip_id": 15, "seats": 6} -> 201  OK
+    {"id": 112, "trip_id": 15, "passenger_id": 5, "seats": 6, "amount_inr": 8940, "status": "held", "created_at": "2026-12-01 09:00:00"}
+W21 POST /bookings as aarav body={"trip_id": 15, "seats": 6} -> 201  OK
+    {"id": 113, "trip_id": 15, "passenger_id": 5, "seats": 6, "amount_inr": 8940, "status": "held", "created_at": "2026-12-01 09:00:00"}
+W21 POST /bookings as aarav body={"trip_id": 15, "seats": 6} -> 201  OK
+    {"id": 114, "trip_id": 15, "passenger_id": 5, "seats": 6, "amount_inr": 8940, "status": "held", "created_at": "2026-12-01 09:00:00"}
+W21 POST /bookings as aarav body={"trip_id": 15, "seats": 6} -> 201  OK
+    {"id": 115, "trip_id": 15, "passenger_id": 5, "seats": 6, "amount_inr": 8940, "status": "held", "created_at": "2026-12-01 09:00:00"}
+W21 GET /trips/15 -> 200  OK
+    {"id": 15, "origin": "Bengaluru", "destination": "Hyderabad", "operator": "Coastline Express", "departure_at": "2026-12-03 10:00:00", "bus_type": "AC Sleeper", "fare_inr": 1490, "seats_left": 0}
+W21 POST /bookings as aarav body={"trip_id": 15, "seats": 1} -> 400  OK
+    {"detail": "Only 0 seats are left on this trip"}
+W22 POST /bookings/111/pay as diya -> 403  OK
+    {"detail": "Not your booking"}
+W22 POST /bookings/111/pay as aarav -> 200  OK
+    {"id": 111, "trip_id": 22, "passenger_id": 5, "seats": 3, "amount_inr": 840, "status": "confirmed", "created_at": "2026-12-01 09:00:00"}
+W22 POST /bookings/111/pay as aarav -> 400  OK
+    {"detail": "Only held bookings can be paid"}
+W23 GET /operator/summary as ops.manager -> 200  OK
+    {"revenue_inr": 183545, "bookings_by_status": {"confirmed": 63, "cancelled": 30, "held": 6, "completed": 16}, "busiest_route": "Bengaluru to Hyderabad", "busiest_route_seats": 47}
+W24 PATCH /bookings/111/status as aarav body={"status": "boarded"} -> 403  OK
+    {"detail": "Insufficient permissions"}
+W24 PATCH /bookings/111/status as conductor.one body={"status": "completed"} -> 400  OK
+    {"detail": "Invalid status transition from confirmed to completed"}
+W24 PATCH /bookings/111/status as conductor.one body={"status": "held"} -> 422  OK
+    {"detail": "Status update only allows boarded or completed"}
+W24 PATCH /bookings/111/status as conductor.one body={"status": "boarded"} -> 200  OK
+    {"id": 111, "trip_id": 22, "passenger_id": 5, "seats": 3, "amount_inr": 840, "status": "boarded", "created_at": "2026-12-01 09:00:00"}
+W24 PATCH /bookings/111/status as conductor.one body={"status": "boarded"} -> 400  OK
+    {"detail": "Invalid status transition from boarded to boarded"}
+W24 PATCH /bookings/111/status as conductor.one body={"status": "completed"} -> 200  OK
+    {"id": 111, "trip_id": 22, "passenger_id": 5, "seats": 3, "amount_inr": 840, "status": "completed", "created_at": "2026-12-01 09:00:00"}
+W24 POST /bookings/111/cancel as aarav -> 400  OK
+    {"detail": "Booking cannot be cancelled in its current status"}
+W25 POST /bookings/3/cancel as dev -> 200  OK
+    {"id": 3, "status": "cancelled", "refund_inr": 740}
+W25 POST /bookings/18/cancel as ishaan -> 200  OK
+    {"id": 18, "status": "cancelled", "refund_inr": 2034}
+W25 POST /bookings/1/cancel as rohan -> 200  OK
+    {"id": 1, "status": "cancelled", "refund_inr": 0}
+W25 POST /bookings/1/cancel as rohan -> 400  OK
+    {"detail": "Booking cannot be cancelled in its current status"}
+W25 POST /bookings/6/cancel as kabir -> 200  OK
+    {"id": 6, "status": "cancelled", "refund_inr": 0}
+W25 POST /bookings/2/cancel as rohan -> 403  OK
+    {"detail": "Not your booking"}
+W26 GET /bookings?status=held as ops.manager -> 200  OK
+    total=5 page=1 limit=10 ids=[38, 112, 113, 114, 115]
+W27 GET /bookings as aarav -> 200  OK
+    total=15 page=1 limit=10 ids=[22, 27, 28, 35, 41, 62, 72, 82, 91, 106]
+W27 GET /bookings as conductor.one -> 403  OK
+    {"detail": "Insufficient permissions"}
+W27 GET /bookings as ops.manager -> 200  OK
+    total=115 page=1 limit=10 ids=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+W28 GET /operator/summary as ops.manager -> 200  OK
+    {"revenue_inr": 180771, "bookings_by_status": {"cancelled": 34, "confirmed": 59, "completed": 17, "held": 5}, "busiest_route": "Bengaluru to Hyderabad", "busiest_route_seats": 45}
+After W28 ledger rows=105 refunds=14 (expected 105 and 14)
+
+--- CORS evidence ---
+OPTIONS /bookings Origin http://localhost:5500 -> 200, access-control-allow-origin: http://localhost:5500
+OPTIONS /bookings Origin http://evil.test -> 400, access-control-allow-origin: None
+
+--- Tampered token ---
+GET /auth/me with altered token -> 401 {"detail": "Invalid or expired token"}
+GET /docs -> 200
+```
 
 ### CORS evidence
 <<paste the OPTIONS /bookings output for Origin http://localhost:5500 and for http://evil.test>>
