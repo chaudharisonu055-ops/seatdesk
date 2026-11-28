@@ -127,7 +127,7 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="wrong email or password",
+            detail="Wrong email or password",
         )
     token = create_access_token(user.id, user.role)
     return schemas.TokenResponse(access_token=token, token_type="bearer")
