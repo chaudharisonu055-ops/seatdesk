@@ -259,7 +259,7 @@ GET /docs -> 200
 ### CORS evidence
 ```
 OPTIONS /bookings Origin http://localhost:5500 -> 200, access-control-allow-origin: http://localhost:5500
-OPTIONS /bookings Origin http://evil.test -> 400
+OPTIONS /bookings Origin http://evil.test -> 400, access-control-allow-origin: None
 ```
 ### Part C checkpoints
 <<paste the algorithm results, timetable lists, the 7 /ai/search cases,
