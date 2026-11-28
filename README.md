@@ -257,8 +257,10 @@ GET /docs -> 200
 ```
 
 ### CORS evidence
-<<paste the OPTIONS /bookings output for Origin http://localhost:5500 and for http://evil.test>>
-
+```
+OPTIONS /bookings Origin http://localhost:5500 -> 200, access-control-allow-origin: http://localhost:5500
+OPTIONS /bookings Origin http://evil.test -> 400
+```
 ### Part C checkpoints
 <<paste the algorithm results, timetable lists, the 7 /ai/search cases,
 the advisories search results and the cosine_similarity values>>
